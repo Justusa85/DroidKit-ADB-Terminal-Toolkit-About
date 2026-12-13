@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task List</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #f4f7fb;
+      color: #172033;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: start center;
+      padding: 64px 20px;
+    }
+    main {
+      width: min(680px, 100%);
+      background: #fff;
+      border: 1px solid #e4e8f0;
+      border-radius: 18px;
+      box-shadow: 0 16px 40px rgba(27, 39, 71, 0.08);
+      padding: 28px;
+    }
+    h1 { margin: 0 0 22px; font-size: 30px; letter-spacing: -0.02em; }
+    form { display: flex; gap: 10px; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      height: 46px;
+      border: 1px solid #ccd4e1;
+      border-radius: 10px;
+      padding: 0 14px;
+      font: inherit;
+    }
+    input[type="text"]:focus { outline: 3px solid #dce7ff; border-color: #4c74dc; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #add-task { height: 46px; padding: 0 18px; background: #315fd2; color: #fff; }
+    #task-list { list-style: none; margin: 24px 0 0; padding: 0; }
+    .task {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) 42px;
+      align-items: center;
+      gap: 10px;
+      min-height: 52px;
+      border-top: 1px solid #edf0f5;
+    }
+    .task:first-child { border-top: 0; }
+    .task input[type="checkbox"] { width: 18px; height: 18px; accent-color: #315fd2; }
+    .task-title { overflow-wrap: anywhere; }
+    .task.completed .task-title { color: #7c8494; text-decoration: line-through; }
+    .delete-task {
+      width: 34px;
+      height: 34px;
+      background: transparent;
+      color: #9a2d3a;
+      font-size: 20px;
+    }
+    .delete-task:hover { background: #fff0f1; }
+    .empty { margin: 24px 0 4px; color: #7c8494; text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tasks</h1>
+    <form id="task-form">
+      <input id="task-input" type="text" aria-label="Task name" placeholder="Add a task" autocomplete="off" required>
+      <button id="add-task" type="submit">Add</button>
+    </form>
+    <p id="empty" class="empty" hidden>No tasks yet.</p>
+    <ul id="task-list" aria-live="polite"></ul>
+  </main>
+  <script>
+    const STORAGE_KEY = "task-list";
+    const form = document.querySelector("#task-form");
+    const input = document.querySelector("#task-input");
+    const list = document.querySelector("#task-list");
+    const empty = document.querySelector("#empty");
+
+    function loadTasks() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    let tasks = loadTasks();
+    const tasksById = new Map(tasks.map((task) => [task.id, task]));
+
+    function saveTasks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }
+
+    function createTaskElement(task) {
+      const item = document.createElement("li");
+      item.className = `task${task.completed ? " completed" : ""}`;
+      item.dataset.id = task.id;
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = task.completed;
+      checkbox.setAttribute("aria-label", `Mark ${task.title} complete`);
+
+      const title = document.createElement("span");
+      title.className = "task-title";
+      title.textContent = task.title;
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "delete-task";
+      deleteButton.setAttribute("aria-label", `Delete ${task.title}`);
+      deleteButton.textContent = "×";
+
+      item.append(checkbox, title, deleteButton);
+      return item;
+    }
+
+    function updateEmptyState() {
+      empty.hidden = tasks.length !== 0;
+    }
+
+    list.addEventListener("change", (event) => {
+      if (!event.target.matches('input[type="checkbox"]')) return;
+
+      const item = event.target.closest(".task");
+      const task = tasksById.get(item.dataset.id);
+      if (!task) return;
+
+      task.completed = event.target.checked;
+      item.classList.toggle("completed", task.completed);
+      saveTasks();
+    });
+
+    list.addEventListener("click", (event) => {
+      const deleteButton = event.target.closest(".delete-task");
+      if (!deleteButton) return;
+
+      const item = deleteButton.closest(".task");
+      tasksById.delete(item.dataset.id);
+      tasks = tasks.filter((candidate) => candidate.id !== item.dataset.id);
+      item.remove();
+      saveTasks();
+      updateEmptyState();
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const title = input.value.trim();
+      if (!title) return;
+      const task = { id: crypto.randomUUID(), title, completed: false };
+      tasks.push(task);
+      tasksById.set(task.id, task);
+      list.append(createTaskElement(task));
+      input.value = "";
+      saveTasks();
+      updateEmptyState();
+      input.focus();
+    });
+
+    const fragment = document.createDocumentFragment();
+    tasks.forEach((task) => fragment.append(createTaskElement(task)));
+    list.append(fragment);
+    updateEmptyState();
+  </script>
+</body>
+</html>
